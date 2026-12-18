@@ -14,6 +14,7 @@ interface HeroImage {
   url: string;
   alt: string;
   videoUrl?: string;
+  orientation?: "auto" | "landscape" | "portrait";
 }
 
 interface HeroEditorialProps {
@@ -342,28 +343,92 @@ export default function HeroEditorial({ images = [], limit = 11, showOverlayText
   const heroHasVideo = Boolean(heroImage?.videoUrl && isVideoFile(heroImage.videoUrl));
   const heroHv = useHoverVideo(heroHasVideo);
 
-  // Flatten rows to get tile index mapping
-  let tileIndex = 0;
+  // Build masonry rows dynamically:
+  // - Items with orientation === "auto" (default for all existing items) follow the exact
+  //   original 3-block vertical/banner/landscape + horizontal-block layout.
+  // - Items explicitly set to "portrait" group into 4-column vertical (3:5) rows.
+  // - Items explicitly set to "landscape" group into 2-column horizontal (16:9) rows.
+  type ActiveRowItem = {
+    tileIdx: number;
+    targetCols: number;
+    aspect: string;
+    minHeight?: string;
+    maxHeight?: string;
+  };
+  type RowKind = "portrait" | "banner" | "landscape";
 
-  // Determine active rows dynamically to fit all uploaded masonry images (no limit)
-  const totalMasonryCount = masonryImages.length;
-  const activeRows: Array<Array<{ targetCols: number; aspect: string; minHeight?: string; maxHeight?: string }>> = [];
-  let itemsAllocated = 0;
-  let blockIndex = 0;
+  const activeRows: ActiveRowItem[][] = [];
+  let currentRow: ActiveRowItem[] = [];
+  let currentRowKind: RowKind | null = null;
+  let currentRowMaxCols = 0;
 
-  while (itemsAllocated < totalMasonryCount) {
-    const currentBlockTemplate = blockIndex < 3 ? MASONRY_BLOCK : MASONRY_BLOCK_HORIZONTAL;
-    for (const rowTemplate of currentBlockTemplate) {
-      if (itemsAllocated >= totalMasonryCount) break;
-      const remaining = totalMasonryCount - itemsAllocated;
-      const countForThisRow = Math.min(rowTemplate.length, remaining);
-      const row = rowTemplate.slice(0, countForThisRow);
-      activeRows.push(row);
-      itemsAllocated += countForThisRow;
+  const flushCurrentRow = () => {
+    if (currentRow.length > 0) {
+      activeRows.push(currentRow);
+      currentRow = [];
+      currentRowKind = null;
+      currentRowMaxCols = 0;
     }
-    blockIndex++;
-    if (blockIndex > 500) break; // safety guard
+  };
+
+  for (let i = 0; i < masonryImages.length; i++) {
+    const img = masonryImages[i];
+    const explicit = img?.orientation;
+
+    let kind: RowKind;
+    let targetCols: number;
+    let aspect: string;
+    let minHeight: string | undefined;
+
+    if (explicit === "portrait") {
+      kind = "portrait";
+      targetCols = 4;
+      aspect = "3/5";
+    } else if (explicit === "landscape") {
+      kind = "landscape";
+      targetCols = 2;
+      aspect = "16/9";
+    } else {
+      const blockIdx = Math.floor(i / 13);
+      const posInBlock = i % 13;
+      if (blockIdx < 3 && posInBlock <= 3) {
+        kind = "portrait";
+        targetCols = 4;
+        aspect = "3/5";
+      } else if (posInBlock === 4) {
+        kind = "banner";
+        targetCols = 1;
+        aspect = "16/9";
+        minHeight = "calc(100vh - 48px)";
+      } else {
+        kind = "landscape";
+        targetCols = 2;
+        aspect = "16/9";
+      }
+    }
+
+    if (
+      currentRowKind !== kind ||
+      currentRow.length >= currentRowMaxCols ||
+      kind === "banner"
+    ) {
+      flushCurrentRow();
+      currentRowKind = kind;
+      currentRowMaxCols = targetCols;
+    }
+
+    currentRow.push({
+      tileIdx: i,
+      targetCols,
+      aspect,
+      minHeight,
+    });
+
+    if (currentRow.length >= currentRowMaxCols) {
+      flushCurrentRow();
+    }
   }
+  flushCurrentRow();
 
   // Scroll-Triggered Row-by-Row Push-Up Reveal Animation (Same as Works page)
   useEffect(() => {
@@ -600,11 +665,7 @@ export default function HeroEditorial({ images = [], limit = 11, showOverlayText
       <div ref={gridContainerRef} className="w-full px-3 py-6">
         <div className="flex flex-col gap-3">
           {activeRows.map((row, rowIdx) => {
-            const rowItems = row.map((item) => {
-              const currentIndex = tileIndex;
-              tileIndex++;
-              return { ...item, tileIdx: currentIndex };
-            });
+            const rowItems = row;
 
             return (
               <div

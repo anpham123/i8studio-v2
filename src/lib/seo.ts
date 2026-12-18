@@ -23,6 +23,9 @@ export function buildMetadata({
   description = DEFAULT_DESCRIPTION,
   path,
   locale,
+  canonicalPath,
+  canonicalLocale,
+  singleLocaleOnly = false,
   image,
   images,
   type = "website",
@@ -31,11 +34,16 @@ export function buildMetadata({
   description?: string;
   path: string;
   locale: string;
+  canonicalPath?: string;
+  canonicalLocale?: string;
+  singleLocaleOnly?: boolean;
   image?: string;
   images?: string[];
   type?: "website" | "article";
 }): Metadata {
-  const url = `${SITE_URL}/${locale}${path}`;
+  const effectivePath = canonicalPath ?? path;
+  const effectiveLocale = canonicalLocale ?? locale;
+  const url = `${SITE_URL}/${effectiveLocale}${effectivePath}`;
 
   const imageList = (
     images && images.length > 0
@@ -45,16 +53,20 @@ export function buildMetadata({
 
   const primaryImage = imageList[0] || DEFAULT_OG_IMAGE;
 
+  const languages: Record<string, string> = singleLocaleOnly
+    ? { [effectiveLocale]: url }
+    : {
+        en: `${SITE_URL}/en${effectivePath}`,
+        ja: `${SITE_URL}/ja${effectivePath}`,
+        "x-default": `${SITE_URL}/ja${effectivePath}`,
+      };
+
   return {
     title,
     description,
     alternates: {
       canonical: url,
-      languages: {
-        en: `${SITE_URL}/en${path}`,
-        ja: `${SITE_URL}/ja${path}`,
-        "x-default": `${SITE_URL}/ja${path}`,
-      },
+      languages,
     },
     openGraph: {
       title: `${title} | ${SITE_NAME}`,

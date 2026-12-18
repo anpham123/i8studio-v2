@@ -62,6 +62,7 @@ export async function POST(req: NextRequest) {
     const ext = "webp";
     const filename = `${timestamp}-${safeName}.${ext}`;
     const resized = await sharp(buffer)
+      .rotate()
       .resize({ width: 1920, withoutEnlargement: true })
       .webp({ quality: 85 })
       .toBuffer();

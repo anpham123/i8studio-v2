@@ -43,7 +43,7 @@ export default async function HomePage() {
 
   // Fetch settings for dynamic hero texts & homepage media
   let heroTexts: Record<string, string> = {};
-  let heroImages: { url: string; alt: string; videoUrl?: string }[] = [];
+  let heroImages: { url: string; alt: string; videoUrl?: string; orientation?: "auto" | "landscape" | "portrait" }[] = [];
   try {
     const [settings, media] = await Promise.all([
       prisma.setting.findMany(),
@@ -63,6 +63,7 @@ export default async function HomePage() {
       url: m.image,
       alt: m.title,
       videoUrl: m.videoUrl || undefined,
+      orientation: (m.orientation === "landscape" || m.orientation === "portrait" ? m.orientation : "auto") as "auto" | "landscape" | "portrait",
     }));
   } catch (err) {
     console.error("Error loading home data:", err);

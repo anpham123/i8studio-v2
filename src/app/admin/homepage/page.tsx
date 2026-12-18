@@ -11,15 +11,41 @@ import {
   ChevronRight, Image as ImageIcon, Film, ToggleLeft, ToggleRight,
 } from "lucide-react";
 
+type OrientationOption = "auto" | "landscape" | "portrait";
+
 interface HomeMedia {
   id: string;
   title: string;
   image: string;
   videoUrl: string;
   type: string; // "image" | "video"
+  orientation?: OrientationOption; // "auto" | "landscape" | "portrait"
   order: number;
   active: boolean;
   createdAt: string;
+}
+
+function detectImageOrientation(file: File): Promise<{ orientation: "landscape" | "portrait"; width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.onload = () => {
+      const width = img.naturalWidth;
+      const height = img.naturalHeight;
+      URL.revokeObjectURL(url);
+      if (!width || !height) return resolve(null);
+      resolve({
+        orientation: height > width ? "portrait" : "landscape",
+        width,
+        height,
+      });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
 }
 
 function isVideoFile(url?: string) {
@@ -34,9 +60,16 @@ function isVideoFile(url?: string) {
  * - Vị trí 7 (idx 5): 1 banner lớn 16:9
  * - Vị trí 8+ (idx 6+): Các hàng 2 ảnh/dòng 16:9 (1920×1080px)
  */
-function getPositionRatio(idx: number): { ratio: string; label: string; color: string } {
+function getPositionRatio(idx: number, orientation?: OrientationOption): { ratio: string; label: string; color: string } {
   if (idx === 0) return { ratio: "Full", label: "Hero full màn hình (Vị trí #2)", color: "bg-amber-100 text-amber-800 border-amber-300" };
-  
+
+  if (orientation === "portrait") {
+    return { ratio: "3:5", label: `Dọc 4 ảnh/hàng • Tự chọn (#${idx + 2})`, color: "bg-violet-100 text-violet-800 border-violet-300" };
+  }
+  if (orientation === "landscape") {
+    return { ratio: "16:9", label: `Ngang 2 ảnh/hàng • Tự chọn (#${idx + 2})`, color: "bg-cyan-100 text-cyan-800 border-cyan-300" };
+  }
+
   // 3 block đầu tiên (idx 1 -> 39: chứa đúng 12 ảnh dọc, 3 banner lớn, 24 ảnh ngang):
   if (idx < 40) {
     const masonryIdx = (idx - 1) % 13;
@@ -71,10 +104,16 @@ export default function HomepagePage() {
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
   const [batchDeleting, setBatchDeleting] = useState(false);
   // Add modal form
-  const [addForm, setAddForm] = useState({ title: "", type: "image" as string });
+  const [addForm, setAddForm] = useState<{ title: string; type: string; orientation: OrientationOption }>({
+    title: "",
+    type: "image",
+    orientation: "auto",
+  });
   const [addImage, setAddImage] = useState<File | null>(null);
   const [addVideo, setAddVideo] = useState<File | null>(null);
   const [addImagePreview, setAddImagePreview] = useState("");
+  const [addDetectedMeta, setAddDetectedMeta] = useState<{ orientation: "landscape" | "portrait"; width: number; height: number } | null>(null);
+  const [editDetectedMeta, setEditDetectedMeta] = useState<{ orientation: "landscape" | "portrait"; width: number; height: number } | null>(null);
 
   const addImageRef = useRef<HTMLInputElement>(null);
   const addVideoRef = useRef<HTMLInputElement>(null);
@@ -155,6 +194,7 @@ export default function HomepagePage() {
         image: imageUrl,
         videoUrl: videoUrl,
         type: addVideo ? "video" : "image",
+        orientation: addForm.orientation || "auto",
         order: maxOrder + 1,
       }),
     });
@@ -162,8 +202,8 @@ export default function HomepagePage() {
     if (json.data) {
       setItems((prev) => [...prev, json.data]);
       setShowAddModal(false);
-      setAddForm({ title: "", type: "image" });
-      setAddImage(null); setAddVideo(null); setAddImagePreview("");
+      setAddForm({ title: "", type: "image", orientation: "auto" });
+      setAddImage(null); setAddVideo(null); setAddImagePreview(""); setAddDetectedMeta(null);
       toast("Đã thêm thành công!", "success");
       // Auto revalidate
       fetch("/api/revalidate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: "/" }) });
@@ -174,15 +214,16 @@ export default function HomepagePage() {
   /* ─── Edit ─── */
   const openEdit = (item: HomeMedia) => {
     setEditItem(item);
+    setEditDetectedMeta(null);
     setEditForm({
       title: item.title,
       image: item.image,
       videoUrl: item.videoUrl,
       type: item.type,
+      orientation: item.orientation || "auto",
       active: item.active,
       order: item.order,
     });
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const saveEdit = async () => {
@@ -209,9 +250,18 @@ export default function HomepagePage() {
 
   const editUploadImage = async (file: File) => {
     setUploading(true);
-    const url = await uploadImage(file);
-    if (url) { setEditForm((f) => ({ ...f, image: url })); toast("Upload ảnh thành công!", "success"); }
-    else toast("Lỗi upload", "error");
+    const [url, meta] = await Promise.all([uploadImage(file), detectImageOrientation(file)]);
+    if (url) {
+      setEditDetectedMeta(meta);
+      setEditForm((f) => ({
+        ...f,
+        image: url,
+        orientation: meta ? meta.orientation : f.orientation,
+      }));
+      toast("Upload ảnh thành công!", "success");
+    } else {
+      toast("Lỗi upload", "error");
+    }
     setUploading(false);
   };
 
@@ -387,7 +437,7 @@ export default function HomepagePage() {
             className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${showPreview ? "bg-violet-100 text-violet-700 border border-violet-300" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}>
             <Eye size={16} /> Preview
           </button>
-          <button onClick={() => { setShowAddModal(true); setAddForm({ title: "", type: "image" }); setAddImage(null); setAddVideo(null); setAddImagePreview(""); }}
+          <button onClick={() => { setShowAddModal(true); setAddForm({ title: "", type: "image", orientation: "auto" }); setAddImage(null); setAddVideo(null); setAddImagePreview(""); setAddDetectedMeta(null); }}
             className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors">
             <Plus size={16} /> Thêm mới
           </button>
@@ -582,7 +632,7 @@ export default function HomepagePage() {
 
               {/* Aspect ratio badge */}
               {(() => {
-                const r = getPositionRatio(idx);
+                const r = getPositionRatio(idx, item.orientation);
                 return (
                   <div className={`shrink-0 border rounded-lg px-2 py-1 text-center ${r.color}`} title={`Vị trí ${idx + 1}: Tỷ lệ ${r.ratio} (${r.label})`}>
                     <div className="text-[10px] font-bold leading-tight">{r.ratio}</div>
@@ -644,14 +694,22 @@ export default function HomepagePage() {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Ảnh chính <span className="text-gray-400 font-normal">(bắt buộc cho thumbnail)</span></label>
                 <input ref={addImageRef} type="file" accept="image/*" className="hidden"
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const file = e.target.files?.[0];
-                    if (file) { setAddImage(file); setAddImagePreview(URL.createObjectURL(file)); }
+                    if (file) {
+                      setAddImage(file);
+                      setAddImagePreview(URL.createObjectURL(file));
+                      const meta = await detectImageOrientation(file);
+                      setAddDetectedMeta(meta);
+                      if (meta) {
+                        setAddForm((f) => ({ ...f, orientation: meta.orientation }));
+                      }
+                    }
                   }} />
                 {addImagePreview ? (
-                  <div className="relative w-full aspect-video rounded-lg overflow-hidden border mb-2">
-                    <img src={addImagePreview} alt="" className="w-full h-full object-cover" />
-                    <button onClick={() => { setAddImage(null); setAddImagePreview(""); }} className="absolute top-2 right-2 bg-black/50 text-white p-1 rounded-full hover:bg-black/70"><X size={14} /></button>
+                  <div className="relative w-full max-h-60 rounded-lg overflow-hidden border bg-gray-100 flex items-center justify-center mb-2">
+                    <img src={addImagePreview} alt="" className="max-h-60 w-auto object-contain" />
+                    <button onClick={() => { setAddImage(null); setAddImagePreview(""); setAddDetectedMeta(null); }} className="absolute top-2 right-2 bg-black/50 text-white p-1 rounded-full hover:bg-black/70"><X size={14} /></button>
                   </div>
                 ) : (
                   <button onClick={() => addImageRef.current?.click()}
@@ -660,6 +718,39 @@ export default function HomepagePage() {
                     <span className="text-sm text-gray-500">Bấm để chọn ảnh</span>
                   </button>
                 )}
+              </div>
+
+              {/* Khổ hiển thị trên trang chủ */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-sm font-medium text-gray-700">Khổ hiển thị trang chủ</label>
+                  {addDetectedMeta && (
+                    <span className="text-[11px] text-gray-500">
+                      Ảnh gốc: {addDetectedMeta.width}×{addDetectedMeta.height}px ({addDetectedMeta.orientation === "portrait" ? "Dọc" : "Ngang"})
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: "landscape" as const, label: "Ngang (16:9)", sub: "2 ảnh/hàng", activeCls: "border-cyan-500 bg-cyan-50 text-cyan-800" },
+                    { value: "portrait" as const, label: "Dọc (3:5)", sub: "4 ảnh/hàng", activeCls: "border-violet-500 bg-violet-50 text-violet-800" },
+                    { value: "auto" as const, label: "Theo vị trí", sub: "Mặc định", activeCls: "border-gray-500 bg-gray-100 text-gray-800" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setAddForm((f) => ({ ...f, orientation: opt.value }))}
+                      className={`px-2.5 py-2 rounded-lg border text-center transition-all ${
+                        addForm.orientation === opt.value
+                          ? `${opt.activeCls} ring-1 ring-current font-semibold`
+                          : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+                      }`}
+                    >
+                      <div className="text-xs leading-tight">{opt.label}</div>
+                      <div className="text-[10px] opacity-75 mt-0.5">{opt.sub}</div>
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Upload video (optional) */}
@@ -724,16 +815,53 @@ export default function HomepagePage() {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Ảnh chính</label>
                 <div className="flex items-start gap-3">
-                  {editForm.image && <img src={editForm.image} alt="" className="w-32 h-20 object-cover rounded-lg border" />}
+                  {editForm.image && (
+                    <div className="w-32 h-24 rounded-lg border bg-gray-100 flex items-center justify-center overflow-hidden shrink-0">
+                      <img src={editForm.image} alt="" className="max-w-full max-h-full object-contain" />
+                    </div>
+                  )}
                   <div className="flex-1">
                     <input type="text" value={editForm.image || ""} onChange={(e) => setEditForm((f) => ({ ...f, image: e.target.value }))}
                       className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-400 mb-2" placeholder="URL ảnh..." />
                     <input ref={editImageRef} type="file" accept="image/*" className="hidden" onChange={(e) => { if (e.target.files?.[0]) editUploadImage(e.target.files[0]); }} />
-                    <button onClick={() => editImageRef.current?.click()} disabled={uploading}
+                    <button type="button" onClick={() => editImageRef.current?.click()} disabled={uploading}
                       className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 font-medium disabled:opacity-50">
                       <Upload size={14} /> {uploading ? `Đang upload ${uploadProgress}%` : "Upload ảnh mới"}
                     </button>
                   </div>
+                </div>
+              </div>
+
+              {/* Khổ hiển thị trên trang chủ */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-sm font-medium text-gray-700">Khổ hiển thị trang chủ</label>
+                  {editDetectedMeta && (
+                    <span className="text-[11px] text-gray-500">
+                      Ảnh mới: {editDetectedMeta.width}×{editDetectedMeta.height}px ({editDetectedMeta.orientation === "portrait" ? "Dọc" : "Ngang"})
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: "landscape" as const, label: "Ngang (16:9)", sub: "2 ảnh/hàng", activeCls: "border-cyan-500 bg-cyan-50 text-cyan-800" },
+                    { value: "portrait" as const, label: "Dọc (3:5)", sub: "4 ảnh/hàng", activeCls: "border-violet-500 bg-violet-50 text-violet-800" },
+                    { value: "auto" as const, label: "Theo vị trí", sub: "Mặc định", activeCls: "border-gray-500 bg-gray-100 text-gray-800" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setEditForm((f) => ({ ...f, orientation: opt.value }))}
+                      className={`px-2.5 py-2 rounded-lg border text-center transition-all ${
+                        (editForm.orientation || "auto") === opt.value
+                          ? `${opt.activeCls} ring-1 ring-current font-semibold`
+                          : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+                      }`}
+                    >
+                      <div className="text-xs leading-tight">{opt.label}</div>
+                      <div className="text-[10px] opacity-75 mt-0.5">{opt.sub}</div>
+                    </button>
+                  ))}
                 </div>
               </div>
 

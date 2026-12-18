@@ -6,7 +6,7 @@ import Image from "@tiptap/extension-image";
 import LinkExtension from "@tiptap/extension-link";
 import { Mark, mergeAttributes } from "@tiptap/core";
 import { Table, TableRow, TableHeader, TableCell } from "@tiptap/extension-table";
-import { useEffect, useCallback, useState } from "react";
+import { useEffect, useCallback, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "@/components/admin/Toast";
 import {
@@ -19,16 +19,40 @@ import {
 function ImageNodeView({ node, deleteNode, updateAttributes }: NodeViewProps) {
   const src = node.attrs.src;
   const alt = node.attrs.alt;
-  const caption = node.attrs.caption || node.attrs.title || node.attrs.alt || "";
+  const nodeCaption = node.attrs.caption || node.attrs.title || node.attrs.alt || "";
+
+  // Local state + IME composition guard so Japanese/Vietnamese IME (compositionstart -> compositionend)
+  // never triggers ProseMirror transactions mid-composition and corrupts characters.
+  const [localCaption, setLocalCaption] = useState<string>(nodeCaption);
+  const isComposingRef = useRef(false);
+  const isFocusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!isComposingRef.current && !isFocusedRef.current) {
+      setLocalCaption(nodeCaption);
+    }
+  }, [nodeCaption]);
+
+  const commitCaption = useCallback(
+    (val: string) => {
+      if (val !== nodeCaption) {
+        updateAttributes({ caption: val, title: val, alt: val });
+      }
+    },
+    [nodeCaption, updateAttributes]
+  );
 
   return (
-    <NodeViewWrapper className="paragraph-editor-image-wrapper inline-flex flex-col items-stretch relative my-2 mr-4 align-top max-w-full">
+    <NodeViewWrapper
+      contentEditable={false}
+      className="paragraph-editor-image-wrapper inline-flex flex-col items-stretch relative my-2 mr-4 align-top max-w-full"
+    >
       <div className="flex flex-col items-stretch bg-white rounded-xl border border-gray-200 overflow-hidden shadow-xs hover:border-blue-400 hover:shadow-md transition-all group max-w-[320px]">
         <div className="relative overflow-hidden bg-gray-100 flex items-center justify-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={src}
-            alt={alt || caption || "Paragraph image"}
+            alt={alt || localCaption || "Paragraph image"}
             className="h-[180px] w-full object-cover block select-none pointer-events-none"
           />
           {/* Nút dấu X màu đỏ để xóa ảnh */}
@@ -50,13 +74,44 @@ function ImageNodeView({ node, deleteNode, updateAttributes }: NodeViewProps) {
         <div className="p-2 border-t border-gray-100 bg-[#fafafa]">
           <input
             type="text"
-            value={caption}
+            value={localCaption}
             placeholder="📝 Ghi chú ảnh (vd: 外観パース)..."
+            onFocus={() => {
+              isFocusedRef.current = true;
+            }}
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              isComposingRef.current = false;
+              const val = e.currentTarget.value;
+              setLocalCaption(val);
+              commitCaption(val);
+            }}
             onChange={(e) => {
               const val = e.target.value;
-              updateAttributes({ caption: val, title: val, alt: val });
+              setLocalCaption(val);
+              const nativeIsComposing =
+                typeof (e.nativeEvent as InputEvent)?.isComposing === "boolean"
+                  ? (e.nativeEvent as InputEvent).isComposing
+                  : false;
+              if (!isComposingRef.current && !nativeIsComposing) {
+                commitCaption(val);
+              }
             }}
-            className="w-full text-center text-[12px] text-black font-medium bg-white hover:bg-gray-50 focus:bg-white border border-gray-200 focus:border-blue-500 rounded px-2.5 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 transition-all placeholder:text-gray-400 italic"
+            onBlur={(e) => {
+              isFocusedRef.current = false;
+              isComposingRef.current = false;
+              commitCaption(e.currentTarget.value);
+            }}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter" && !isComposingRef.current && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                e.currentTarget.blur();
+              }
+            }}
+            className="w-full text-center text-[12px] text-black font-medium bg-white hover:bg-gray-50 focus:bg-white border border-gray-200 focus:border-blue-500 rounded px-2.5 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 transition-all placeholder:text-gray-400 not-italic"
           />
         </div>
       </div>
@@ -181,7 +236,17 @@ const CustomImage = Image.extend({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(ImageNodeView);
+    return ReactNodeViewRenderer(ImageNodeView, {
+      stopEvent: ({ event }) => {
+        const target = event.target as HTMLElement | null;
+        if (!target) return false;
+        if (target.tagName === "INPUT" || target.tagName === "BUTTON" || target.closest("input, button")) {
+          return true;
+        }
+        return false;
+      },
+      ignoreMutation: () => true,
+    });
   },
 });
 
@@ -220,6 +285,7 @@ export default function RichEditor({ value, onChange, label }: RichEditorProps) 
   const { toast } = useToast();
   const [mounted, setMounted] = useState(false);
   const [isTableModalOpen, setIsTableModalOpen] = useState(false);
+  const lastEmittedHtmlRef = useRef<string>(value);
 
   useEffect(() => {
     setMounted(true);
@@ -282,7 +348,11 @@ export default function RichEditor({ value, onChange, label }: RichEditorProps) 
     ],
     content: value,
     immediatelyRender: false,
-    onUpdate: ({ editor }) => onChange(editor.getHTML()),
+    onUpdate: ({ editor }) => {
+      const html = editor.getHTML();
+      lastEmittedHtmlRef.current = html;
+      onChange(html);
+    },
     editorProps: {
       attributes: {
         class: "prose prose-sm max-w-none min-h-[200px] p-4 focus:outline-none text-gray-800",
@@ -291,8 +361,11 @@ export default function RichEditor({ value, onChange, label }: RichEditorProps) 
   });
 
   useEffect(() => {
-    if (editor && value !== editor.getHTML()) {
-      editor.commands.setContent(value);
+    if (!editor) return;
+    if (value === lastEmittedHtmlRef.current) return;
+    if (value !== editor.getHTML()) {
+      lastEmittedHtmlRef.current = value;
+      editor.commands.setContent(value, { emitUpdate: false });
     }
   }, [value, editor]);
 

@@ -250,6 +250,7 @@ export const HomeMediaSchema = z.object({
   image: z.string().optional().default(""),
   videoUrl: z.string().optional().default(""),
   type: z.enum(["image", "video"]).optional().default("image"),
+  orientation: z.enum(["auto", "landscape", "portrait"]).optional().default("auto"),
   order: z.number().int().optional().default(0),
   active: z.boolean().optional().default(true),
 });

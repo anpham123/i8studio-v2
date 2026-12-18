@@ -64,11 +64,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ...sectionImages,
   ].filter(Boolean) as string[];
 
+  const canonicalLocale = post.locale === "en" ? "en" : "ja";
+
   return buildMetadata({
     title: post.title.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, ""),
     description: post.excerpt || post.subtitle || post.title.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, ""),
-    path: `/blogs/${post.slug}`,
+    path: `/blogs/${encodeURIComponent(post.slug)}`,
     locale: params.locale,
+    canonicalLocale,
+    singleLocaleOnly: true,
     image: post.coverImage || post.heroImage || undefined,
     images: allImages.length > 0 ? allImages : undefined,
     type: "article",

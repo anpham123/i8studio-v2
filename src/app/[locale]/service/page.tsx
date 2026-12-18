@@ -27,6 +27,7 @@ export async function generateMetadata({
       ? "建築CGパース、ウォークスルー動画、VR360、BIMモデリングなど、建築ビジュアライゼーションの幅広いサービスをご紹介。"
       : "Explore i8 STUDIO's full range of services: 3DCG visualization, Animation, VR, BIM, Pachinko, and Anime production for the Japanese market.",
     path: "/service",
+    canonicalPath: "/solution",
     locale: params.locale,
     image: images[0] || "/og-default.jpg",
     images: images.length > 0 ? images : ["/og-default.jpg"],

@@ -24,6 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: name,
     description: description || name,
     path: `/service/${service.slug}`,
+    canonicalPath: `/solution/${service.slug}`,
     locale: params.locale,
     image: service.image || undefined,
   });
