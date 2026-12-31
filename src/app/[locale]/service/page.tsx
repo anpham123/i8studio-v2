@@ -42,10 +42,10 @@ export default async function ServicePage({ params }: { params: { locale: string
     title: "Services — 3DCG, Animation, VR & BIM | i8 STUDIO",
     description:
       "Explore i8 STUDIO's full range of services: 3DCG visualization, Animation, VR, BIM, Pachinko, and Anime production for the Japanese market.",
-    url: "https://i8studio.vn/service",
+    url: `https://i8studio.vn/${locale}/solution`,
     items: services.map((s) => ({
       title: locale === "ja" && s.nameJa ? s.nameJa : s.name,
-      url: `https://i8studio.vn/${locale}/service/${s.slug}`,
+      url: `https://i8studio.vn/${locale}/solution/${s.slug}`,
       image: s.image || undefined,
       description: locale === "ja" && s.descriptionJa ? s.descriptionJa : s.description,
     })),

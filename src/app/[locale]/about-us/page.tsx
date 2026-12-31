@@ -74,7 +74,7 @@ export default async function AboutPage({
     title: "About Us | i8 STUDIO",
     description:
       "i8 STUDIO was founded in 2019 in Da Nang, Vietnam. 80+ professional staff specializing in high-quality 3DCG, Animation, VR & BIM for the Japanese architecture market.",
-    url: "https://i8studio.vn/about-us",
+    url: `https://i8studio.vn/${params.locale}/about-us`,
     images: items.map((i) => i.thumbnail).filter(Boolean) as string[],
   });
 

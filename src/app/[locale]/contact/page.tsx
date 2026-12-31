@@ -47,7 +47,7 @@ export default async function ContactPage({ params }: { params: { locale: string
     title: "Contact Us & FAQ | i8 STUDIO",
     description:
       "Get in touch with i8 STUDIO for your 3DCG, Animation, VR & BIM project. Free consultation, NDA available. We respond within 24 hours.",
-    url: "https://i8studio.vn/contact",
+    url: `https://i8studio.vn/${locale}/contact`,
     images: ["/og-default.jpg"],
   });
 

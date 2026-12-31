@@ -71,10 +71,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // 2. Dynamic database routes — always live & synced with Admin CMS
   try {
     const now = new Date();
-    const [services, blogPosts, posts, caseStudies, collections] = await Promise.all([
+    const [services, settings, blogPosts, posts, caseStudies, collections] = await Promise.all([
       prisma.service.findMany({
         where: { isPublished: true },
-        select: { slug: true, createdAt: true },
+        select: { slug: true, isPublished: true, createdAt: true },
+      }),
+      prisma.setting.findMany({
+        select: { key: true, value: true },
       }),
       prisma.blogPost.findMany({
         where: { isPublished: true, publishedAt: { lte: now } },
@@ -93,8 +96,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }),
     ]);
 
-    // Published Solutions only (canonical URLs — no duplicate /service/[slug])
-    for (const service of services) {
+    const settingsMap = Object.fromEntries(settings.map((s) => [s.key, s.value]));
+    const DEFAULT_HIDDEN_SLUGS = new Set(["pachinko-slot-cg", "anime-illustration", "bim-services"]);
+    const visibleServices = services.filter((s) => {
+      const toggleKey = `serviceVisible_${s.slug}`;
+      if (toggleKey in settingsMap) return settingsMap[toggleKey] === "true";
+      if (DEFAULT_HIDDEN_SLUGS.has(s.slug)) return false;
+      return s.isPublished !== false;
+    });
+
+    // Published & visible Solutions only (canonical URLs — no duplicate /service/[slug])
+    for (const service of visibleServices) {
       for (const locale of LOCALES) {
         pushEntry(
           buildBilingualEntry(
@@ -150,12 +162,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }
     }
 
-    // Active Collections
+    // Active Collections (canonical route under /about-us/collection/[slug])
     for (const col of collections) {
       for (const locale of LOCALES) {
         pushEntry(
           buildBilingualEntry(
-            `/collection/${encodeURIComponent(col.slug)}`,
+            `/about-us/collection/${encodeURIComponent(col.slug)}`,
             locale,
             col.createdAt
           )

@@ -79,7 +79,7 @@ export default async function PricePage({ params }: { params: { locale: string }
     title: "Price — Service Pricing | i8 STUDIO",
     description:
       "View our pricing for architectural visualization, 3DCG, VR, and animation services. Flexible plans for every project scale.",
-    url: "https://i8studio.vn/price",
+    url: `https://i8studio.vn/${locale}/price`,
     images: cardImages.length > 0 ? cardImages : ["/og-default.jpg"],
   });
 

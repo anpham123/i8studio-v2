@@ -12,17 +12,27 @@ import LandingApplicationCardMedia from "./LandingApplicationCardMedia";
 import { getLandingContent, getGalleryProjectsData, getDeliverableCollections } from "./landingI18n";
 import { getMergedLandingContent, DEFAULT_SECTION_ORDER } from "@/lib/landingpage-data";
 import { getImageAspectRatio } from "@/lib/image-meta";
+import { buildMetadata } from "@/lib/seo";
 import { Phone, Mail, Clock, MapPin } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export async function generateMetadata(): Promise<Metadata> {
-  return {
+export async function generateMetadata({
+  params,
+}: {
+  params?: { locale?: string };
+}): Promise<Metadata> {
+  return buildMetadata({
     title: "i8 STUDIO — 建築設計・3DCG空間ビジュアライゼーション",
     description:
       "技術基準に準拠した高精度な建築設計と、100%フォトリアルな3DCG空間ビジュアライゼーション。細部まで視覚化し、コストをコントロールし、施工ミスを未然に防ぎます。",
-  };
+    path: "/landingpage",
+    locale: params?.locale || "ja",
+    canonicalLocale: "ja",
+    singleLocaleOnly: true,
+    image: "/og-default.jpg",
+  });
 }
 
 function renderQuoteWithBreaks(text?: string) {

@@ -14,6 +14,7 @@ export async function generateMetadata({
     title: "Collection — Space Visualizations",
     description: "Browse our collection of 3DCG visualizations across various space types including entrances, bedrooms, lobbies, and more.",
     path: "/collection",
+    canonicalPath: "/about-us/collection",
     locale: params.locale,
   });
 }

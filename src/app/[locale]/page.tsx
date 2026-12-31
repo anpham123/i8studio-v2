@@ -37,7 +37,12 @@ export async function generateMetadata({
   });
 }
 
-export default async function HomePage() {
+export default async function HomePage({
+  params,
+}: {
+  params: { locale: string };
+}) {
+  const { locale } = params;
   const orgJsonLd = organizationJsonLd();
   const siteJsonLd = websiteJsonLd();
 
@@ -73,7 +78,7 @@ export default async function HomePage() {
     title: "i8 STUDIO — 3DCG, Animation, VR & BIM",
     description:
       "High-quality 3DCG, Animation, VR & BIM outsourcing for Japanese architecture market. Trusted by 50+ Japanese companies.",
-    url: "https://i8studio.vn",
+    url: `https://i8studio.vn/${locale}`,
     images: heroImages.map((img) => img.url).filter(Boolean),
   });
 

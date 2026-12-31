@@ -72,6 +72,7 @@ export async function generateMetadata({
       title: `${title || "Collection"} — Gallery`,
       description: desc || "Collection gallery",
       path: `/collection/${encodeURIComponent(decodedSlug)}`,
+      canonicalPath: `/about-us/collection/${encodeURIComponent(decodedSlug)}`,
       locale: params.locale,
     });
   } catch {

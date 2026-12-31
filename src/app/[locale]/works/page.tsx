@@ -35,7 +35,8 @@ export async function generateMetadata({
   });
 }
 
-export default async function WorksPage() {
+export default async function WorksPage({ params }: { params: { locale: string } }) {
+  const { locale } = params;
   const works = await prisma.work.findMany({ orderBy: [{ order: "asc" }, { createdAt: "desc" }] });
   const settings = await prisma.setting.findMany();
 
@@ -90,10 +91,10 @@ export default async function WorksPage() {
     title: "Works — Portfolio | i8 STUDIO",
     description:
       "Browse our portfolio of architectural visualization, 3DCG, VR, and animation projects for the Japanese market.",
-    url: "https://i8studio.vn/works",
+    url: `https://i8studio.vn/${locale}/works`,
     items: serializedWorks.map((w) => ({
       title: w.title || "Architectural 3DCG Work",
-      url: `https://i8studio.vn/works#${w.id}`,
+      url: `https://i8studio.vn/${locale}/works#${w.id}`,
       image: w.image,
       description: w.subtitle || w.category,
     })),

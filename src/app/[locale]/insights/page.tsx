@@ -63,7 +63,7 @@ export default async function InsightsRoute({ params }: { params: { locale: stri
     title: "Insights — Publications | i8 STUDIO",
     description:
       "Browse i8 STUDIO's newsletters and publications about 3DCG, Animation, VR & BIM for the Japanese architecture market.",
-    url: "https://i8studio.vn/insights",
+    url: `https://i8studio.vn/${locale}/insights`,
     items: flipbooks.map((f) => ({
       title: locale === "ja" && f.titleJa ? f.titleJa : f.title,
       url: `https://i8studio.vn/${locale}/insights#${f.id}`,
